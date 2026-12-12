@@ -1,0 +1,8 @@
+[caneta, caderno]
+Total: 70.0
+[c, b]
+caneta: 2.5
+caderno: 15.0
+borracha: 1.0
+[0-caneta, 1-caderno, 2-borracha]
+caderno

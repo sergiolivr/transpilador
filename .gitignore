@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# JDK portátil usado nos testes locais (não versionar binários)
+tools/
+*.zip
+
+# Artefatos de build/execução
+testes/build/
+**/classes/
+*.class
+*.jar
+
+# Editores
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

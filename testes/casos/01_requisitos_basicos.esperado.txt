@@ -1,0 +1,7 @@
+Nome: Ana
+Total: 12
+Olá, Ana!
+Olá, Kotlin!!!
+Soma: 12
+Média: 4
+1 2 3 

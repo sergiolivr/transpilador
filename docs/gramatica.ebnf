@@ -1,0 +1,200 @@
+(* ==========================================================================
+   Gramática do subconjunto de Kotlin aceito pelo transpilador Kotlin -> Java
+   Notação EBNF: [x] opcional, {x} repetição, (a|b) alternativa.
+   EOF = fim do arquivo. IDENT = identificador. LITERAL = literal.
+   ========================================================================== *)
+
+programa        = [ pacote ] { importacao } { declaracao } EOF ;
+
+pacote          = "package" nome_qualificado [ ";" ] ;
+importacao      = "import" nome_qualificado [ "." "*" ] [ "as" IDENT ] [ ";" ] ;
+nome_qualificado = IDENT { "." IDENT } ;
+
+(* ------------------------------- declarações ------------------------------ *)
+declaracao      = { modificador }
+                  ( declaracao_funcao
+                  | declaracao_propriedade
+                  | declaracao_classe
+                  | declaracao_interface
+                  | declaracao_enum
+                  | declaracao_objeto
+                  | declaracao_alias
+                  | declaracao_construtor
+                  | declaracao_init ) ;
+
+modificador     = "abstract" | "annotation" | "companion" | "const"
+                | "crossinline" | "data" | "enum" | "expect" | "external"
+                | "final" | "infix" | "inline" | "inner" | "internal"
+                | "lateinit" | "noinline" | "open" | "operator" | "out"
+                | "override" | "private" | "protected" | "public"
+                | "reified" | "sealed" | "suspend" | "tailrec" | "vararg"
+                | "actual" ;
+
+declaracao_funcao
+                = "fun" [ genericos ] [ tipo "." ] IDENT
+                  "(" [ parametros ] ")" [ ":" tipo ]
+                  ( "=" expressao | bloco | ε ) ;
+
+parametros      = parametro { "," parametro } [ "," ] ;
+parametro       = { modificador_parametro } IDENT ":" tipo [ "=" expressao ] ;
+modificador_parametro = "vararg" | "noinline" | "crossinline" | "val" | "var"
+                      | "private" | "protected" | "public" | "internal" ;
+
+genericos       = "<" parametro_generico { "," parametro_generico } ">" ;
+parametro_generico = [ "in" | "out" ] [ "reified" ] IDENT [ ":" tipo ] ;
+
+declaracao_propriedade
+                = ( "val" | "var" ) [ tipo "." ] IDENT [ ":" tipo ]
+                  ( "=" expressao | "by" expressao | ε )
+                  { acessor } [ ";" ] ;
+
+acessor         = [ "private" | "protected" | "public" | "internal" ]
+                  ( "get" "(" ")" ( "=" expressao | bloco | ε )
+                  | "set" "(" IDENT ")" ( "=" expressao | bloco | ε ) ) ;
+
+declaracao_classe
+                = "class" IDENT [ genericos ] [ "(" parametros ")" ]
+                  [ ":" supertipos ] [ "where" restricoes ] [ corpo_classe ] ;
+
+declaracao_interface
+                = "interface" IDENT [ genericos ] [ ":" supertipos ]
+                  [ "where" restricoes ] [ corpo_classe ] ;
+
+declaracao_enum
+                = "enum" "class" IDENT [ "(" parametros ")" ]
+                  [ ":" supertipos ] "{" [ entradas_enum [ ";" ] ]
+                  { membro_classe } "}" ;
+
+entradas_enum   = entrada_enum { "," entrada_enum } [ "," ] ;
+entrada_enum    = IDENT [ "(" [ argumentos ] ")" ] [ corpo_classe ] ;
+
+declaracao_objeto
+                = "object" [ IDENT ] [ ":" supertipos ] [ corpo_classe ] ;
+
+supertipos      = supertipo { "," supertipo } ;
+supertipo       = tipo [ "(" [ argumentos ] ")" ] [ "by" expressao ] ;
+
+corpo_classe    = "{" { membro_classe } "}" ;
+membro_classe   = declaracao | ";" ;
+
+declaracao_construtor
+                = "constructor" "(" [ parametros ] ")"
+                  [ ":" ( "this" | "super" ) "(" [ argumentos ] ")" ] bloco ;
+
+declaracao_init  = "init" bloco ;
+
+declaracao_alias = "typealias" IDENT [ genericos ] "=" tipo [ ";" ] ;
+
+(* ---------------------------------- tipos --------------------------------- *)
+tipo            = tipo_funcao | tipo_simples [ "?" ] ;
+tipo_funcao     = "(" [ parametros_tipo ] ")" "->" tipo
+                | tipo_simples "." "(" [ parametros_tipo ] ")" "->" tipo ;
+parametros_tipo = parametro_tipo { "," parametro_tipo } [ "," ] ;
+parametro_tipo  = [ IDENT ":" ] tipo ;
+tipo_simples    = nome_qualificado [ "<" argumentos_tipo ">" ] ;
+argumentos_tipo = argumento_tipo { "," argumento_tipo } [ "," ] ;
+argumento_tipo  = [ "in" | "out" ] ( tipo | "*" ) ;
+
+(* --------------------------------- comandos ------------------------------- *)
+bloco           = "{" { comando } "}" ;
+
+comando         = bloco
+                | ";"
+                | declaracao_propriedade
+                | declaracao_funcao
+                | "if" "(" expressao ")" comando [ "else" comando ]
+                | "when" [ "(" expressao ")" ] "{" { entrada_when } "}"
+                | "while" "(" expressao ")" comando
+                | "do" comando "while" "(" expressao ")" [ ";" ]
+                | "for" "(" padrao_for "in" expressao ")" comando
+                | "return" [ expressao ] [ ";" ]
+                | "break" [ "@" IDENT ] [ ";" ]
+                | "continue" [ "@" IDENT ] [ ";" ]
+                | "throw" expressao [ ";" ]
+                | "try" bloco { "catch" "(" IDENT ":" tipo ")" bloco }
+                  [ "finally" bloco ]
+                | IDENT "@" comando
+                | atribuicao
+                | expressao [ ";" ] ;
+
+padrao_for      = IDENT | "(" IDENT { "," IDENT } ")" ;
+
+entrada_when    = ( "else" | condicoes_when ) "->" ( bloco | comando ) [ ";" | "," ] ;
+condicoes_when  = condicao_when { "," condicao_when } ;
+condicao_when   = "in" expressao
+                | "!in" expressao
+                | "is" tipo
+                | "!is" tipo
+                | expressao ;
+
+atribuicao      = expressao ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expressao ;
+
+(* -------------------------------- expressões ------------------------------- *)
+(* A precedência é codificada pela hierarquia abaixo. *)
+expressao       = disjuncao ;
+
+disjuncao       = conjuncao { "||" conjuncao } ;
+conjuncao       = igualdade { "&&" igualdade } ;
+igualdade       = comparacao { ( "==" | "!=" | "===" | "!==" ) comparacao } ;
+comparacao      = checagem_tipo { ( "<" | ">" | "<=" | ">=" ) checagem_tipo } ;
+checagem_tipo   = elvis { ( "in" | "!in" ) elvis
+                        | ( "is" | "!is" ) tipo } ;
+elvis           = infixo [ "?:" elvis ] ;
+infixo          = range { ( "to" | "until" | "downTo" | "step" ) range } ;
+range           = aditivo { ( ".." | "..<" ) aditivo } ;
+aditivo         = multiplicativo { ( "+" | "-" ) multiplicativo } ;
+multiplicativo  = conversao { ( "*" | "/" | "%" ) conversao } ;
+conversao       = prefixo { "as" [ "?" ] tipo } ;
+prefixo         = ( "-" | "+" | "!" | "++" | "--" ) prefixo | posfixo ;
+
+posfixo         = primario { pos_operacao } ;
+pos_operacao    = "(" [ argumentos ] ")"
+                | "." IDENT [ "(" [ argumentos ] ")" ]
+                | "?." IDENT [ "(" [ argumentos ] ")" ]
+                | "[" expressao "]"
+                | "!!"
+                | "++"
+                | "--"
+                | "::" "class"
+                | lambda ;
+
+primario        = LITERAL
+                | IDENT [ "<" argumentos_tipo ">" ]      (* argumentos de tipo de chamada *)
+                | "this" [ "@" IDENT ]
+                | "super" [ "<" tipo ">" ] [ "@" IDENT ]
+                | "(" expressao ")"
+                | lambda
+                | "if" "(" expressao ")" comando "else" comando   (* if expressão *)
+                | quando_expressao
+                | "try" bloco { "catch" "(" IDENT ":" tipo ")" bloco }
+                  [ "finally" bloco ] ;
+
+quando_expressao = "when" [ "(" expressao ")" ] "{" { entrada_when } "}" ;
+
+lambda          = "{" [ parametros_lambda "->" ] { comando } "}" ;
+parametros_lambda = parametro_lambda { "," parametro_lambda } [ "," ] ;
+parametro_lambda  = IDENT [ ":" tipo ] ;
+
+argumentos      = argumento { "," argumento } [ "," ] ;
+argumento       = [ IDENT "=" ] expressao ;
+
+(* ------------------------------- tokens léxicos ----------------------------
+   IDENT        = letra { letra | dígito | "_" } , letra = letra Unicode | "_" .
+   INTEIRO      = decimal | hexadecimal | binário .
+   decimal      = dígito { dígito | "_" } .
+   hexadecimal  = "0" ( "x" | "X" ) hex_dígito { hex_dígito | "_" } .
+   binário      = "0" ( "b" | "B" ) ( "0" | "1" | "_" ) { "0" | "1" | "_" } .
+   LONGO        = INTEIRO ( "L" | "l" ) .
+   FLUTUANTE    = número_real ( "f" | "F" ) .
+   REAL         = número_real .
+   número_real  = decimal [ "." decimal ] [ ( "e" | "E" ) [ "+" | "-" ] decimal ] .
+   CARACTERE    = "'" ( caractere | escape ) "'" .
+   TEXTO        = '"' { caractere | escape | interpolação } '"'
+                | '"""' { caractere | interpolação } '"""' .
+   interpolação = "$" IDENT | "${" expressao "}" .
+   escape       = "\\n" | "\\r" | "\\t" | "\\b" | "\\f" | "\\\\"
+                | "\\\"" | "\\'" | "\\$" | "\\0" | "\\u" hex_dígito hex_dígito
+                  hex_dígito hex_dígito .
+   comentário   = "//" { caractere_sem_quebra }
+                | "/*" { caractere | comentário } "*/" .
+   --------------------------------------------------------------------------- *)

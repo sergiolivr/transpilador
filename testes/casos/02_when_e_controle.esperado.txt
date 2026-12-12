@@ -1,0 +1,8 @@
+baixo
+médio
+alto
+M
+i=3
+0:a
+2:c
+ok
